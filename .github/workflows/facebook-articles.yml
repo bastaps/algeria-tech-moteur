@@ -23,6 +23,12 @@ on:
       brouillon:
         description: "oui = publication NON publique (essai), non = publication réelle"
         default: "oui"
+      verifier:
+        description: "(facultatif) identifiant d'une publication à vérifier"
+        default: ""
+      supprimer:
+        description: "(facultatif) identifiant d'une publication à supprimer"
+        default: ""
 
 permissions:
   contents: write
@@ -47,8 +53,20 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Vérifier ou supprimer une publication
+        if: github.event.inputs.verifier != '' || github.event.inputs.supprimer != ''
+        env:
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+        run: |
+          [ -n "${{ github.event.inputs.verifier }}" ] && python scripts/facebook/publier_facebook.py --verifier "${{ github.event.inputs.verifier }}"
+          [ -n "${{ github.event.inputs.supprimer }}" ] && python scripts/facebook/publier_facebook.py --supprimer "${{ github.event.inputs.supprimer }}"
+          exit 0
+
       - name: Créneau
         id: cr
+        if: github.event.inputs.verifier == '' && github.event.inputs.supprimer == ''
+
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "creneau=${{ github.event.inputs.creneau }}" >> "$GITHUB_OUTPUT"
@@ -64,6 +82,7 @@ jobs:
 
       - name: Publication Facebook
         id: pub
+        if: github.event.inputs.verifier == '' && github.event.inputs.supprimer == ''
         env:
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
