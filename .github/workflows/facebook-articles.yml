@@ -1,8 +1,9 @@
-name: Facebook — article sur la Page Algeria Tech
+name: Facebook — publication sur la Page Algeria Tech
 
-# Publie le meilleur article récent (TIC/télécoms/mobile/IA, Algérie + grands acteurs mondiaux)
-# sur la Page Facebook « Algeria Tech », avec image, 2 lignes et lien suivi (utm).
-# Créneaux (heure d'Algérie, UTC+1) : 8 h, 14 h, 18 h. Rien de neuf = aucune publication.
+# Publie sur la Page Facebook « Algeria Tech » ce que le site a déjà produit (rien n'est généré) :
+#   article  = meilleur article récent, vidéo de l'article en priorité sinon image (8 h, 14 h, 18 h)
+#   flash    = dernière vidéo du Flash Info (8 h)        express = dernière « L'info en 30 s » (13 h)
+# Heures d'Algérie (UTC+1). Rien de neuf = aucune publication.
 # Lancement manuel : « brouillon = oui » (défaut) crée une publication NON publique.
 #
 # ACTIVATION DES HORAIRES AUTOMATIQUES : décommenter le bloc « schedule » après validation de l'essai.
@@ -13,6 +14,9 @@ on:
   #   - cron: "0 17 * * *"    # 18 h Alger
   workflow_dispatch:
     inputs:
+      type:
+        description: "article, flash ou express"
+        default: "article"
       creneau:
         description: "Créneau (8, 14 ou 18)"
         default: "8"
@@ -48,11 +52,13 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "creneau=${{ github.event.inputs.creneau }}" >> "$GITHUB_OUTPUT"
+            echo "type=${{ github.event.inputs.type }}" >> "$GITHUB_OUTPUT"
             echo "brouillon=${{ github.event.inputs.brouillon }}" >> "$GITHUB_OUTPUT"
           else
             h=$(( (10#$(date -u +%H) + 1) % 24 ))
             if [ $h -le 10 ]; then c=8; elif [ $h -le 15 ]; then c=14; else c=18; fi
             echo "creneau=$c" >> "$GITHUB_OUTPUT"
+            echo "type=article" >> "$GITHUB_OUTPUT"
             echo "brouillon=non" >> "$GITHUB_OUTPUT"
           fi
 
@@ -65,7 +71,7 @@ jobs:
           set +e
           opt=""
           [ "${{ steps.cr.outputs.brouillon }}" != "non" ] && opt="--brouillon"
-          python scripts/facebook/publier_article.py --creneau "${{ steps.cr.outputs.creneau }}" $opt | tee sortie.txt
+          python scripts/facebook/publier_facebook.py --type "${{ steps.cr.outputs.type }}" --creneau "${{ steps.cr.outputs.creneau }}" $opt | tee sortie.txt
           code=${PIPESTATUS[0]}
           echo "code=$code" >> "$GITHUB_OUTPUT"
           [ $code -eq 2 ] && exit 0
@@ -76,7 +82,7 @@ jobs:
         run: |
           git config user.name "actions-user"
           git config user.email "actions@github.com"
-          git add data/facebook-articles-history.json
+          git add data/facebook-history.json
           git commit -q -m "[CF-Pages-Skip] Auto: article Facebook [$(date -u +%H:%M) UTC]" || exit 0
           for i in 1 2 3; do
             git pull --rebase -q origin main && git push -q origin HEAD:main && break
