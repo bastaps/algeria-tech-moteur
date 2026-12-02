@@ -1,9 +1,9 @@
 name: Express « L'info en 30 s »
 
-# 6 h, 10 h et 15 h heure d'Algérie (UTC+1). Rien de neuf = aucune publication.
+# 13 h heure d'Algérie (UTC+1), une seule fois par jour (décision du 02/12/2026). Rien de neuf = aucune publication.
 on:
   schedule:
-    - cron: "0 5,9,14 * * *"
+    - cron: "0 12 * * *"
   workflow_dispatch:
     inputs:
       publier:

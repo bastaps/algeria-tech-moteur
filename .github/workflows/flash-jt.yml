@@ -5,10 +5,10 @@ name: Flash Info JT (Rachid + Pexels)
 # Publication directe dans le widget « Flash Info » du site (retrait en 1 clic avec
 # « Vrai flash — retirer le dernier »). Un flash raté n'est jamais publié : le précédent reste.
 #
-# Lancement automatique à 7 h, 12 h et 16 h (heure d'Algérie, UTC+1) + lancement manuel possible.
+# Lancement automatique à 8 h (heure d'Algérie, UTC+1) : un seul flash par jour (décision du 02/12/2026) + lancement manuel possible.
 on:
   schedule:
-    - cron: "0 6,11,15 * * *"
+    - cron: "0 7 * * *"
   workflow_dispatch:
     inputs:
       publier:
