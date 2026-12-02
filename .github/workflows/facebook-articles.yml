@@ -1,0 +1,104 @@
+name: Facebook — article sur la Page Algeria Tech
+
+# Publie le meilleur article récent (TIC/télécoms/mobile/IA, Algérie + grands acteurs mondiaux)
+# sur la Page Facebook « Algeria Tech », avec image, 2 lignes et lien suivi (utm).
+# Créneaux (heure d'Algérie, UTC+1) : 8 h, 14 h, 18 h. Rien de neuf = aucune publication.
+# Lancement manuel : « brouillon = oui » (défaut) crée une publication NON publique.
+#
+# ACTIVATION DES HORAIRES AUTOMATIQUES : décommenter le bloc « schedule » après validation de l'essai.
+on:
+  # schedule:
+  #   - cron: "0 7 * * *"     # 8 h Alger
+  #   - cron: "0 13 * * *"    # 14 h Alger
+  #   - cron: "0 17 * * *"    # 18 h Alger
+  workflow_dispatch:
+    inputs:
+      creneau:
+        description: "Créneau (8, 14 ou 18)"
+        default: "8"
+      brouillon:
+        description: "oui = publication NON publique (essai), non = publication réelle"
+        default: "oui"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: facebook-articles
+  cancel-in-progress: false
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Dépôt du site
+        uses: actions/checkout@v4
+        with:
+          repository: bastaps/algeria-tech
+          ssh-key: ${{ secrets.SITE_DEPLOY_KEY }}
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Créneau
+        id: cr
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "creneau=${{ github.event.inputs.creneau }}" >> "$GITHUB_OUTPUT"
+            echo "brouillon=${{ github.event.inputs.brouillon }}" >> "$GITHUB_OUTPUT"
+          else
+            h=$(( (10#$(date -u +%H) + 1) % 24 ))
+            if [ $h -le 10 ]; then c=8; elif [ $h -le 15 ]; then c=14; else c=18; fi
+            echo "creneau=$c" >> "$GITHUB_OUTPUT"
+            echo "brouillon=non" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publication Facebook
+        id: pub
+        env:
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+        run: |
+          set +e
+          opt=""
+          [ "${{ steps.cr.outputs.brouillon }}" != "non" ] && opt="--brouillon"
+          python scripts/facebook/publier_article.py --creneau "${{ steps.cr.outputs.creneau }}" $opt | tee sortie.txt
+          code=${PIPESTATUS[0]}
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ $code -eq 2 ] && exit 0
+          exit $code
+
+      - name: Historique (publications réelles seulement)
+        if: steps.cr.outputs.brouillon == 'non' && steps.pub.outputs.code == '0'
+        run: |
+          git config user.name "actions-user"
+          git config user.email "actions@github.com"
+          git add data/facebook-articles-history.json
+          git commit -q -m "[CF-Pages-Skip] Auto: article Facebook [$(date -u +%H:%M) UTC]" || exit 0
+          for i in 1 2 3; do
+            git pull --rebase -q origin main && git push -q origin HEAD:main && break
+            sleep 5
+          done
+
+      - name: Notification
+        if: always()
+        env:
+          CANAL: ${{ secrets.NTFY_TOPIC }}
+          CODE: ${{ steps.pub.outputs.code }}
+          BROUILLON: ${{ steps.cr.outputs.brouillon }}
+        run: |
+          python3 - <<'EOF'
+          import os, urllib.request
+          code, brouillon = os.environ.get("CODE", ""), os.environ.get("BROUILLON", "") != "non"
+          if code == "0":
+              t, m = ("🧪 Essai Facebook (non public)" if brouillon else "✅ Article publié sur Facebook"), "Voir le détail dans l'exécution GitHub."
+          elif code == "2":
+              t, m = "ℹ️ Facebook : rien de neuf", "Aucun article récent à publier pour ce créneau."
+          else:
+              t, m = "❌ Facebook : échec", "La publication a échoué (voir l'exécution GitHub)."
+          urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{os.environ['CANAL']}", data=m.encode(),
+              headers={"Title": t.encode("utf-8")}), timeout=20)
+          EOF
