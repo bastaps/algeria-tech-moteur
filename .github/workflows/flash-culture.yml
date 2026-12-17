@@ -1,6 +1,6 @@
 name: Flash Culture (fabrication quotidienne + réserve)
 
-# 17 h heure d'Algérie (UTC+1) : la vidéo du jour est fabriquée et déposée en fiche « à valider » dans la Régie.
+# 3 créneaux par jour (heure d'Algérie, UTC+1) : 08 h 30 « matin », 13 h 30 « après-midi », 18 h « soir ». Chaque vidéo est déposée en fiche dans la Régie.
 # Priorité à l'actualité culturelle des 36 dernières heures (médias nationaux) ; sinon grille de la semaine
 # (lun Algérie, mar patrimoine, mer monde, jeu musique, ven-dim patrimoine ; repli Algérie puis monde).
 # Aucune publication sur un réseau social ici : la Régie / l'utilisateur valide, TikTok reste en « paquet prêt ».
@@ -8,7 +8,9 @@ name: Flash Culture (fabrication quotidienne + réserve)
 # Lot « reserve » : fabrique d'un coup toutes les vidéos permanentes (patrimoine + musique), prêtes à être lancées n'importe quand.
 on:
   schedule:
-    - cron: "0 16 * * *"
+    - cron: "30 7 * * *"     # 08 h 30 Alger : créneau « matin »        (Ce jour-là)
+    - cron: "30 12 * * *"    # 13 h 30 Alger : créneau « apres-midi »   (actualité culturelle)
+    - cron: "0 17 * * *"     # 18 h 00 Alger : créneau « soir »         (sujet permanent du jour)
   workflow_dispatch:
     inputs:
       rubrique:
@@ -25,6 +27,15 @@ on:
         default: "fr"
       voix:
         description: "Identifiant d'une voix validée (vide = voix par défaut de la langue)"
+        default: ""
+      creneau:
+        description: "Créneau du jour : matin, apres-midi ou soir (choisit le sujet intelligemment, avec repli sur le frigo)"
+        default: ""
+      promotion_url:
+        description: "Page officielle d'un lieu/événement à promouvoir (la fiche sera « a_approuver »)"
+        default: ""
+      promotion_nom:
+        description: "Nom du lieu/événement à promouvoir"
         default: ""
       lot:
         description: "reserve = fabriquer toute la réserve (patrimoine + musique) d'un coup"
@@ -85,6 +96,10 @@ jobs:
           LANGUE: ${{ github.event.inputs.langue }}
           VOIX: ${{ github.event.inputs.voix }}
           LOT: ${{ github.event.inputs.lot }}
+          CRENEAU: ${{ github.event.inputs.creneau }}
+          PROMO_URL: ${{ github.event.inputs.promotion_url }}
+          PROMO_NOM: ${{ github.event.inputs.promotion_nom }}
+          PLANNING: ${{ github.event.schedule }}
         run: |
           set +e
           args="--langue ${LANGUE:-fr}"
@@ -99,10 +114,19 @@ jobs:
             echo "reserve=oui" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          if [ -z "$CRENEAU" ]; then
+            case "$PLANNING" in
+              "30 7 * * *") CRENEAU=matin ;;
+              "30 12 * * *") CRENEAU=apres-midi ;;
+              "0 17 * * *") CRENEAU=soir ;;
+            esac
+          fi
+          [ -n "$CRENEAU" ] && args="$args --creneau $CRENEAU"
+          [ -n "$PROMO_URL" ] && args="$args --promotion $PROMO_URL --nom \"$PROMO_NOM\""
           [ -n "$SUJET" ] && args="$args --id $SUJET"
           [ -n "$RUBRIQUE" ] && args="$args --rubrique $RUBRIQUE"
           [ -n "$DATE_FORCEE" ] && args="$args --date $DATE_FORCEE"
-          python scripts/express/flash_culture.py $args --sortie culture-out
+          eval python scripts/express/flash_culture.py $args --sortie culture-out
           code=$?
           if [ $code -eq 3 ]; then echo "Rien à produire aujourd'hui."; echo "publier=non" >> "$GITHUB_OUTPUT"; exit 0; fi
           [ $code -eq 0 ] && echo "publier=oui" >> "$GITHUB_OUTPUT"
