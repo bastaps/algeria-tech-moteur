@@ -6,12 +6,12 @@ name: Facebook — publication sur la Page Algeria Tech
 # Heures d'Algérie (UTC+1). Rien de neuf = aucune publication.
 # Lancement manuel : « brouillon = oui » (défaut) crée une publication NON publique.
 #
-# ACTIVATION DES HORAIRES AUTOMATIQUES : décommenter le bloc « schedule » après validation de l'essai.
+# Horaires automatiques ACTIVÉS le 18/12/2026 (accord de l'utilisateur) : 8 h, 14 h, 18 h, articles seulement.
 on:
-  # schedule:
-  #   - cron: "0 7 * * *"     # 8 h Alger
-  #   - cron: "0 13 * * *"    # 14 h Alger
-  #   - cron: "0 17 * * *"    # 18 h Alger
+  schedule:
+    - cron: "0 7 * * *"     # 8 h Alger
+    - cron: "0 13 * * *"    # 14 h Alger
+    - cron: "0 17 * * *"    # 18 h Alger
   workflow_dispatch:
     inputs:
       type:
