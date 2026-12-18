@@ -9,8 +9,10 @@ name: Facebook — publication sur la Page Algeria Tech
 # Horaires automatiques ACTIVÉS le 18/12/2026 (accord de l'utilisateur) : 8 h, 14 h, 18 h, articles seulement.
 on:
   schedule:
-    - cron: "0 7 * * *"     # 8 h Alger
-    - cron: "0 13 * * *"    # 14 h Alger
+    - cron: "0 7 * * *"     # 8 h Alger : article
+    - cron: "30 7 * * *"    # 8 h 30 Alger : flash JT (après sa mise en ligne)
+    - cron: "30 12 * * *"   # 13 h 30 Alger : L'info en 30 s
+    - cron: "0 13 * * *"    # 14 h Alger : article
     - cron: "0 17 * * *"    # 18 h Alger
   workflow_dispatch:
     inputs:
@@ -72,6 +74,10 @@ jobs:
             echo "creneau=${{ github.event.inputs.creneau }}" >> "$GITHUB_OUTPUT"
             echo "type=${{ github.event.inputs.type }}" >> "$GITHUB_OUTPUT"
             echo "brouillon=${{ github.event.inputs.brouillon }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "30 7 * * *" ]; then
+            echo "creneau=8" >> "$GITHUB_OUTPUT"; echo "type=flash" >> "$GITHUB_OUTPUT"; echo "brouillon=non" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "30 12 * * *" ]; then
+            echo "creneau=14" >> "$GITHUB_OUTPUT"; echo "type=express" >> "$GITHUB_OUTPUT"; echo "brouillon=non" >> "$GITHUB_OUTPUT"
           else
             h=$(( (10#$(date -u +%H) + 1) % 24 ))
             if [ $h -le 10 ]; then c=8; elif [ $h -le 15 ]; then c=14; else c=18; fi
