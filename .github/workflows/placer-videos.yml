@@ -1,0 +1,55 @@
+name: Placer les vidéos culture refabriquées
+
+# Copie les vidéos d'un lot « Flash Culture » (artefact d'un autre run) dans le dépôt des vidéos, sous les noms existants (20261219-<id>).
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Numéro du run Flash Culture contenant l'artefact flash-culture"
+        required: true
+      ids:
+        description: "Sujets à copier, séparés par des espaces"
+        required: true
+      prefixe:
+        description: "Préfixe de date du nom de fichier en ligne"
+        default: "20261219"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  placer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: flash-culture
+          path: lot
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: bastaps/algeria-tech-videos
+          ssh-key: ${{ secrets.VIDEOS_DEPLOY_KEY }}
+          path: videos-repo
+          fetch-depth: 1
+      - name: Copie
+        env:
+          IDS: ${{ github.event.inputs.ids }}
+          PREFIXE: ${{ github.event.inputs.prefixe }}
+        run: |
+          find lot -maxdepth 3 | head -40
+          for id in $IDS; do
+            d=$(find lot -type d -name "$id" | head -1)
+            [ -n "$d" ] || { echo "ABSENT : $id"; exit 1; }
+            cp "$d/flash-culture.mp4" "videos-repo/culture/${PREFIXE}-${id}.mp4"
+            for j in "$d"/*.jpg; do [ -f "$j" ] && cp "$j" "videos-repo/culture/${PREFIXE}-${id}.jpg" && break; done
+            ls -la "videos-repo/culture/${PREFIXE}-${id}".*
+          done
+          cd videos-repo
+          git config user.name "actions-user"; git config user.email "actions@github.com"
+          git add -A
+          git commit -q -m "Vidéos culture refabriquées avec le mot ALGÉRIE"
+          git push -q origin HEAD:main
+          echo "poussé"
