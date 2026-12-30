@@ -1,0 +1,114 @@
+name: Flash Culture — lot daté (fiches « à approuver » dans la Régie)
+
+# Fabrique plusieurs vidéos Flash Culture d'affilée (une seule exécution, pas de file d'attente GitHub) et dépose, pour chacune,
+# une fiche « à approuver » dans la Régie à la date voulue. Rien n'est publié : l'utilisateur approuve dans la Régie.
+# liste : « identifiant@AAAA-MM-JJTHH:MM » séparés par des espaces (ex. frigo-site-tiddis@2027-01-09T19:30)
+on:
+  workflow_dispatch:
+    inputs:
+      liste:
+        description: "identifiant@AAAA-MM-JJTHH:MM séparés par des espaces"
+        required: true
+      voix:
+        description: "Voix validée"
+        default: "edge-fr-gerard"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flash-culture
+  cancel-in-progress: false
+
+jobs:
+  lot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bastaps/algeria-tech
+          ssh-key: ${{ secrets.SITE_DEPLOY_KEY }}
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Outils (ffmpeg, polices, arabe)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core libraqm0 > /dev/null
+          pip install -q edge-tts feedparser requests beautifulsoup4 pillow arabic-reshaper python-bidi faster-whisper "av>=14"
+
+      - name: Routeur IA gratuit (FreeLLMAPI)
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: bash scripts/llm/demarrer_freellmapi.sh
+
+      - name: Fabrication des vidéos
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          ELEVENLABS_API_KEYS: ${{ secrets.ELEVENLABS_API_KEYS }}
+          LISTE: ${{ github.event.inputs.liste }}
+          VOIX: ${{ github.event.inputs.voix }}
+        run: |
+          set +e
+          : > faits.txt
+          for entree in $LISTE; do
+            id="${entree%@*}"
+            echo "=== $id"
+            python scripts/express/flash_culture.py --langue fr --voix "$VOIX" --id "$id" --sortie "culture-out/$id" && echo "$entree" >> faits.txt || echo "échec : $id"
+          done
+          echo "Fabriquées : $(wc -l < faits.txt) sur $(echo $LISTE | wc -w)"
+          exit 0
+
+      - name: Vidéos en artefact (relecture)
+        uses: actions/upload-artifact@v4
+        with:
+          name: culture-lot
+          path: culture-out/
+          retention-days: 14
+
+      - name: Copie du dépôt vidéos
+        uses: actions/checkout@v4
+        with:
+          repository: bastaps/algeria-tech-videos
+          ssh-key: ${{ secrets.VIDEOS_DEPLOY_KEY }}
+          path: videos-repo
+          fetch-depth: 1
+
+      - name: Dépôt des vidéos et des fiches « à approuver »
+        env:
+          VIDEOS_REPO_DIR: videos-repo
+          REGIE_EXEC_KEY: ${{ secrets.REGIE_EXEC_KEY }}
+        run: |
+          while read -r entree; do
+            id="${entree%@*}"; date="${entree#*@}"
+            echo "=== dépôt $id -> $date"
+            PLACER="$date" python scripts/express/publier_culture.py "culture-out/$id/flash-culture.json" || echo "échec dépôt : $id"
+          done < faits.txt
+          cd videos-repo
+          git config user.name "actions-user"
+          git config user.email "actions@github.com"
+          git checkout -q --orphan tmp
+          git add -A
+          git commit -q -m "Vidéos (lot culture) [$(date -u +%Y-%m-%d %H:%M) UTC]"
+          git push -q -f origin tmp:main
+          cd ..
+          git config user.name "actions-user"
+          git config user.email "actions@github.com"
+          git add data/culture-latest.json
+          git commit -m "Auto: lot Flash Culture [$(date -u +%H:%M) UTC]" || exit 0
+          for i in 1 2 3; do
+            git pull --rebase -q origin main && git push -q origin HEAD:main && break
+            sleep 5
+          done
