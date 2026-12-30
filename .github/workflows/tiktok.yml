@@ -1,0 +1,31 @@
+name: TikTok — autoriser ou envoyer un brouillon
+
+# Bac à sable TikTok (application « Algerian Mosaic Publisher ») : la vidéo arrive en BROUILLON dans l'application TikTok du compte autorisé ;
+# l'utilisateur ajoute la légende et publie lui-même. Aucun jeton n'est affiché ; le jeton est rangé dans le KV de la Régie.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "autoriser (échange du code) ou brouillon (envoi d'une vidéo)"
+        default: "brouillon"
+      valeur:
+        description: "autoriser : le code reçu ; brouillon : l'adresse de la vidéo .mp4"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  tiktok:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: TikTok
+        env:
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          REGIE_EXEC_KEY: ${{ secrets.REGIE_EXEC_KEY }}
+          ACTION: ${{ github.event.inputs.action }}
+          VALEUR: ${{ github.event.inputs.valeur }}
+        run: python3 tiktok/tiktok.py "$ACTION" "$VALEUR"
