@@ -1,0 +1,57 @@
+name: Veille de l'agenda culturel (À ne pas manquer en Algérie)
+
+# Chaque jour : lit les sources officielles (Opéra d'Alger, APS), met à jour data/culture/agenda.json dans le dépôt du site et, pour un événement de l'Opéra
+# prévu dans 2 à 8 jours, lance le flash « À ne pas manquer » (fiche toujours « à approuver » dans la Régie). 2 annonces par semaine au maximum.
+on:
+  schedule:
+    - cron: "20 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: agenda-veille
+  cancel-in-progress: false
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bastaps/algeria-tech
+          ssh-key: ${{ secrets.SITE_DEPLOY_KEY }}
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lecture des sources officielles
+        run: |
+          pip install -q requests
+          python scripts/express/veille_agenda.py
+      - name: Mise à jour de l'agenda dans le dépôt du site
+        run: |
+          git config user.name "actions-user"
+          git config user.email "actions@github.com"
+          git add data/culture/agenda.json
+          git commit -m "[CF-Pages-Skip] Auto: agenda culturel" || exit 0
+          for i in 1 2 3; do
+            git pull --rebase -q origin main && git push -q origin HEAD:main && break
+            sleep 5
+          done
+      - name: Flash « À ne pas manquer »
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(jq length data/culture/a_lancer.json)
+          echo "$n annonce(s) à produire"
+          for i in $(seq 0 $((n-1))); do
+            url=$(jq -r ".[$i].url" data/culture/a_lancer.json)
+            nom=$(jq -r ".[$i].nom" data/culture/a_lancer.json)
+            placer=$(jq -r ".[$i].placer" data/culture/a_lancer.json)
+            echo "→ $nom ($placer)"
+            gh workflow run flash-culture.yml -R bastaps/algeria-tech-moteur -f promotion_url="$url" -f promotion_nom="$nom" -f publier=oui -f placer="$placer" -f langue=fr -f voix=edge-fr-gerard
+          done
