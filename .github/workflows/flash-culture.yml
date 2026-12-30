@@ -43,6 +43,9 @@ on:
       publier:
         description: "Déposer la fiche dans la Régie (oui) ou seulement fabriquer la vidéo à regarder (non)"
         default: "oui"
+      placer:
+        description: "Date et heure d'Alger de la fiche déposée dans la Régie (AAAA-MM-JJTHH:MM), à approuver ; vide = aucune fiche"
+        default: ""
 
 permissions:
   contents: write
@@ -154,6 +157,8 @@ jobs:
         env:
           VIDEOS_REPO_DIR: videos-repo
           RESERVE: ${{ steps.fab.outputs.reserve }}
+          PLACER: ${{ github.event.inputs.placer }}
+          REGIE_EXEC_KEY: ${{ secrets.REGIE_EXEC_KEY }}
         run: |
           if [ "$RESERVE" = "oui" ]; then
             python scripts/express/publier_culture.py culture-out/*/flash-culture.json
