@@ -1,0 +1,26 @@
+name: TikTok — brouillon du jour (Algerian Mosaic)
+
+# Chaque soir (déclenché par le Worker Cloudflare à 19 h, heure d'Alger) : la ou les vidéos APPROUVÉES du jour sont envoyées en BROUILLON
+# dans l'application TikTok de l'utilisateur. Rien n'est publié : l'utilisateur ajoute la légende et publie lui-même.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tiktok-jour
+  cancel-in-progress: false
+
+jobs:
+  jour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Brouillons du jour
+        env:
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          REGIE_EXEC_KEY: ${{ secrets.REGIE_EXEC_KEY }}
+        run: python3 tiktok/tiktok.py jour

@@ -70,8 +70,28 @@ def brouillon(url_video):
     print("Brouillon envoyé. Octets :", n, "| publish_id :", pid, "| état :", json.loads(b or b"{}").get("data", {}).get("status"))
 
 
+def jour():
+    """Envoie en brouillon les vidéos approuvées d'aujourd'hui (liste fournie par la Régie), puis les marque comme envoyées."""
+    cle = {"X-Exec-Key": os.environ["REGIE_EXEC_KEY"]}
+    s, b = req("https://regie-bastaps.pages.dev/api/exec/tiktok-jour", headers=cle)
+    if s != 200:
+        sys.exit(f"Liste du jour indisponible ({s}).")
+    items = json.loads(b).get("items", [])
+    print(len(items), "vidéo(s) à envoyer en brouillon.")
+    for it in items:
+        print("→", it["titre"][:60])
+        try:
+            brouillon(it["media"])
+        except SystemExit as e:
+            print("Échec :", e)
+            continue
+        req("https://regie-bastaps.pages.dev/api/exec/tiktok-jour", json.dumps({"id": it["id"], "msg": "Brouillon envoyé dans TikTok : à publier par vous."}).encode(), {**cle, "Content-Type": "application/json"})
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "autoriser":
         autoriser(sys.argv[2])
+    elif sys.argv[1] == "jour":
+        jour()
     else:
         brouillon(sys.argv[2])
