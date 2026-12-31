@@ -65,11 +65,16 @@ jobs:
           [ "$COMMIT" != "oui" ] && args="$args --sans-ecrire"
           python scripts/brouillons/studio_auto.py $args
       - name: Vidéos en artefact (relecture)
-        uses: actions/upload-artifact@v4
+        run: |
+          mkdir -p studio-out
+          [ -s studio_faits.txt ] && while read -r id; do cp "videos/articles/$id.mp4" studio-out/; done < studio_faits.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: studio-videos
-          path: videos/articles/
+          path: studio-out/
           retention-days: 7
+          if-no-files-found: ignore
       - name: Enregistrement dans le site
         if: (github.event.inputs.commit || 'oui') == 'oui'
         run: |
