@@ -1,0 +1,84 @@
+name: Studio vidéo — vidéos gratuites d'articles de presse (sans Google Flow)
+
+# Le Studio vidéo (scripts/brouillons/video_studio.py : 10 formats de motion design + voix off) fabrique la vidéo des articles récents qui n'en ont pas.
+# Google Flow reste prioritaire : on n'intervient qu'après un délai (6 h) pour lui laisser sa chance. Aucune photo de personne en décor.
+# commit = non : essai sans rien écrire dans le site (les vidéos sont seulement jointes en artefact pour relecture).
+on:
+  schedule:
+    - cron: "40 5,11,16 * * *"
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "oui = enregistrer les vidéos dans le site ; non = essai (artefact seulement)"
+        default: "oui"
+      max:
+        description: "Nombre maximum d'articles"
+        default: "3"
+      id:
+        description: "Article précis (identifiant) ; vide = les plus récents sans vidéo"
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: studio-articles
+  cancel-in-progress: false
+
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bastaps/algeria-tech
+          ssh-key: ${{ secrets.SITE_DEPLOY_KEY }}
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Outils
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null
+          pip install -q pillow numpy edge-tts requests
+      - name: Routeur IA gratuit (FreeLLMAPI)
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: bash scripts/llm/demarrer_freellmapi.sh
+      - name: Fabrication des vidéos
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          MAX: ${{ github.event.inputs.max || '3' }}
+          ID: ${{ github.event.inputs.id }}
+          COMMIT: ${{ github.event.inputs.commit || 'oui' }}
+        run: |
+          args="--max $MAX"
+          [ -n "$ID" ] && args="$args --id $ID"
+          [ "$COMMIT" != "oui" ] && args="$args --sans-ecrire"
+          python scripts/brouillons/studio_auto.py $args
+      - name: Vidéos en artefact (relecture)
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-videos
+          path: videos/articles/
+          retention-days: 7
+      - name: Enregistrement dans le site
+        if: (github.event.inputs.commit || 'oui') == 'oui'
+        run: |
+          [ -s studio_faits.txt ] || { echo "Rien à enregistrer."; exit 0; }
+          git config user.name "actions-user"
+          git config user.email "actions@github.com"
+          git add videos/articles articles
+          git commit -m "Auto: vidéos Studio (sans Flow) pour $(wc -l < studio_faits.txt | tr -d ' ') article(s)" || exit 0
+          for i in 1 2 3; do
+            git pull --rebase -q origin main && git push -q origin HEAD:main && break
+            sleep 5
+          done
